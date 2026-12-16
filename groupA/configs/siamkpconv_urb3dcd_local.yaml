@@ -1,0 +1,27 @@
+# Same as siamkpconv_urb3dcd.yaml, with paths relative to the repository root (run from twin_kpconv/):
+#   python groupA/scripts/train.py --config groupA/configs/siamkpconv_urb3dcd_local.yaml --seed 0 --epochs 10
+# Expected layout: data/1-Lidar05/{Train,Val,Test}/<tile>/pointCloud{0,1}.ply (gitignored)
+data:
+  train_dir: data/1-Lidar05/Train
+  val_dir: data/1-Lidar05/Val
+  test_dir: data/1-Lidar05/Test
+  first_subsampling: 1.0      # m, grid of the input points (dl0)
+  radius: 50.0                # m, cylinder radius
+training:
+  seed: 0
+  epochs: 550                 # original budget; reduce with --epochs
+  cylinders_per_epoch: 6000   # original sample_per_epoch (600 steps of batch 10)
+  val_cylinders: 3000         # original: sample_per_epoch / 2
+  batch_size: 10
+  num_workers: 2
+  lr: 0.01
+  momentum: 0.98
+  weight_decay: 0.001
+  lr_gamma: 0.9885            # per epoch, = 0.1 ** (1/200)
+  grad_clip: 100              # clip by value
+  lambda_reg: 1.0e-6          # extra L2 term, as in loss_weights.lambda_reg
+  early_stop: 50              # epochs without val mIoU_ch improvement
+  time_limit_hours: null
+output:
+  dir: runs/siamkpconv_seed0
+  kernel_cache: runs/kernels

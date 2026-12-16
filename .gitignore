@@ -1,0 +1,26 @@
+# Data, weights and archives (large; shared via Drive, never committed)
+data/
+weights/
+*.pt
+*.pth
+*.zip
+*.ply
+*.npy
+
+# Course material (brief, kick-off, templates) at the repository root
+/*.pdf
+
+# Local notes for Claude Code (kept on the laptop, not in the repository)
+CLAUDE.md
+
+# Outputs at the repository root (small result CSVs inside group folders are tracked)
+/results/
+/runs/
+/logs/
+
+# Python / OS
+__pycache__/
+*.pyc
+*.egg-info/
+.ipynb_checkpoints/
+.DS_Store
