@@ -37,6 +37,34 @@ Expected result: **80.68 % mIoU over the 6 change classes** (82.87 % over all 7 
 
 An earlier run rounded the coordinates to float32 before subsampling; Urb3DCD's y is about 5.18e6 m, so that meant 0.5 m steps. It gave 80.73 % and is kept in `results/ours_urb3dcd_v2_test.csv` as `iris_weights_float32coords_superseded`. Coordinates are now read in float64 and shifted before the float32 cast. That change moved 0.2-0.4 % of the predicted labels.
 
+## Retraining from scratch (3 seeds, reduced budget)
+Same settings for every seed, only `--seed` changes. Each run is 35 epochs and took 2.5-2.7 h on the RTX 5070 laptop GPU:
+```
+python groupA/scripts/train.py --config groupA/configs/siamkpconv_urb3dcd_local.yaml --seed 0 --epochs 35 --time_limit_hours 5 --out runs/seed0
+python groupA/scripts/evaluate.py --checkpoint runs/seed0/best_miou_ch.pt --test_dir data/1-Lidar05/Test --out results/seed0
+python groupA/scripts/export_results.py --metrics results/seed0/metrics.json --run seed0 --weights "retrained from scratch, seed 0, ..."
+```
+Training reruns resume from `latest.pt`. The checkpoint kept is the one with the best validation mIoU_ch.
+
+Test results, mIoU_ch at full resolution:
+
+| Run | mIoU_ch | mIoU all | Best validation mIoU_ch (epoch) |
+|---|---|---|---|
+| seed 0 | 77.66 | 80.18 | 75.85 (28) |
+| seed 1 | 78.10 | 80.58 | 76.52 (11) |
+| seed 2 | 78.79 | 81.21 | 77.03 (31) |
+| **mean ± std (n = 3)** | **78.18 ± 0.57** | **80.66 ± 0.52** | |
+| Iris's original weights, same pipeline | 80.68 | 82.87 | |
+| Published (ISPRS 2023, Table 6) | 80.12 | | |
+
+On the 1 m points, the mean ± std is 77.87 ± 0.59. The std is the sample standard deviation.
+
+The retrained models are 2.5 points below Iris's weights. The largest per-class gaps are mobile object (87.27 ± 1.42 against 92.47), vegetation growth and new building. Two things limit this comparison:
+- the budget is reduced: 35 epochs, while Iris's recipe stops after 50 epochs without improvement;
+- validation mIoU_ch is noisy from epoch to epoch (seed 1 ranged from 64.6 to 76.5 after epoch 10), so the choice of best checkpoint is partly luck.
+
+Per-class values are in `results/ours_urb3dcd_v2_test.csv`.
+
 ## For group E: transfer to other datasets
 Our hand-off loads Iris's original weights and predicts the 7 Urb3DCD classes on any pair of point clouds.
 
