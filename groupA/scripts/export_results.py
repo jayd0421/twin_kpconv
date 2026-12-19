@@ -38,9 +38,12 @@ def rows_from_metrics(m, run, model, weights, dataset):
     meta = m.get("meta", {})
     rows = []
     for key, label in RESOLUTIONS.items():
+        if key not in m:            # group E loader runs: 1 m only
+            continue
         r = m[key]
         row = dict(run=run, model=model, weights=weights, dataset=dataset, resolution=label,
-                   voting="sum of log-probabilities over cylinders (Iris's tracker)",
+                   voting="sum of log-probabilities over cylinders (Iris's tracker)"
+                          + (", group E's TestCylinders" if meta.get("loader") == "group_e" else ""),
                    miou_ch=f"{r['miou_ch']:.2f}", miou_all=f"{r['miou_all']:.2f}",
                    mean_class_acc=f"{r['mean_class_acc']:.2f}", minutes=f"{m.get('minutes', float('nan')):.1f}",
                    device=meta.get("device", ""), torch=meta.get("torch", ""), commit=meta.get("commit") or "",
@@ -82,7 +85,7 @@ def main():
         m = json.load(f)
     if a.commit:
         m.setdefault("meta", {})["commit"] = a.commit
-    if "full_resolution" not in m:
+    if "subsampled_1m" not in m:
         raise SystemExit(f"{a.metrics} has no scores (unlabelled prediction run?)")
     ours_path = os.path.join(a.results_dir, "ours_urb3dcd_v2_test.csv")
     ours = [r for r in read_csv(ours_path) if r["run"] != a.run]

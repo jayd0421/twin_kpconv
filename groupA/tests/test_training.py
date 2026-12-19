@@ -38,7 +38,7 @@ root = tempfile.mkdtemp()
 for split, n, s in [("Train", 2, 0), ("Val", 1, 1), ("Test", 1, 2)]:
     make_split(os.path.join(root, split), n, s)
 
-cfg = yaml.safe_load(open(os.path.join(SRC, "configs/siamkpconv_urb3dcd.yaml")))
+cfg = yaml.safe_load(open(os.path.join(SRC, "configs/siamkpconv.yaml")))
 cfg["data"].update(train_dir=f"{root}/Train", val_dir=f"{root}/Val", test_dir=f"{root}/Test")
 cfg["training"].update(epochs=6, cylinders_per_epoch=12, val_cylinders=6, batch_size=4, num_workers=2)
 cfg["output"].update(dir=f"{root}/run", kernel_cache=f"{root}/kernels")
@@ -65,4 +65,14 @@ r3 = subprocess.run([sys.executable, os.path.join(SRC, "scripts", "evaluate.py")
 print(r3.stdout[-600:]); assert r3.returncode == 0, r3.stderr[-3000:]
 m = json.load(open(f"{root}/run/test/metrics.json"))
 print("test IoU new building:", round(m["full_resolution"]["iou"]["new building"], 1))
+
+# 4) Encoder Fusion: one epoch with --model, then evaluate.py recognises it from the checkpoint
+r4 = run("--model", "encoder_fusion", "--epochs", "1", "--out", f"{root}/run_ef")
+assert r4.returncode == 0, r4.stderr[-3000:]
+assert "SiamEncFusionSkipKPConv" in r4.stdout
+r5 = subprocess.run([sys.executable, os.path.join(SRC, "scripts", "evaluate.py"), "--checkpoint", f"{root}/run_ef/best_miou_ch.pt",
+                     "--test_dir", f"{root}/Test", "--out", f"{root}/run_ef/test", "--batch_size", "4"],
+                    env=env, capture_output=True, text=True, cwd=root)
+assert r5.returncode == 0, r5.stderr[-3000:]
+print([l for l in r5.stdout.splitlines() if l.startswith("Model:")][0])
 print("TRAINING TESTS PASSED")
