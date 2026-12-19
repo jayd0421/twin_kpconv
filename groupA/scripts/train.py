@@ -1,7 +1,12 @@
 """Train Siamese KPConv (or Encoder Fusion SiamKPConv, --model encoder_fusion) from scratch on Urb3DCD-V2
 (command line, config file, budget as parameters).
 
-    python scripts/train.py --config configs/siamkpconv_urb3dcd.yaml --seed 0 --epochs 20 --out runs/seed0
+    python groupA/scripts/train.py --config groupA/configs/siamkpconv.yaml --seed 0        # full budget
+    python groupA/scripts/train.py --config groupA/configs/encoder_fusion.yaml --seed 0
+    (rerun the same command to resume from runs/<model>_seed<N>/latest.pt)
+
+Paths in the config are relative to the repository root; output.dir may contain {seed}.
+--loader group_e trains on group E's tiles and cylinders instead (no augmentation: not Iris's recipe, see README).
 
 Iris repo correspondence:
   hyper-parameters  -> conf/training/defaultUrb3D.yaml (SGD lr 0.01, momentum 0.98, weight decay 1e-3,
@@ -25,6 +30,7 @@ import yaml
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # works without pip install
 from siamkpconv import URB3DCD_CLASSES
 from siamkpconv.models import build_model, MODELS
+from siamkpconv.paths import resolve
 from siamkpconv.kernel_points import init_kernel_points
 from siamkpconv.urb3dcd import find_pairs, confusion, summarize, NUM_CLASSES
 from siamkpconv.urb3dcd_train import CylinderSampler, RandomCylinders, collate_train
@@ -45,6 +51,18 @@ def load_config(path, overrides):
         cfg["output"]["dir"] = overrides.out
     if getattr(overrides, "model", None):
         cfg["model"] = overrides.model
+    if getattr(overrides, "loader", None):
+        cfg["data"]["loader"] = overrides.loader
+    if getattr(overrides, "e_data_dir", None):
+        cfg["data"]["e_data_dir"] = overrides.e_data_dir
+    cfg["data"].setdefault("loader", "ours")
+    cfg["output"]["dir"] = cfg["output"]["dir"].format(seed=t["seed"], model=cfg.get("model", "siamese_kpconv"))
+    for k in ("train_dir", "val_dir", "test_dir", "e_data_dir"):
+        if cfg["data"].get(k):
+            cfg["data"][k] = resolve(cfg["data"][k])
+    for k in ("dir", "kernel_cache"):
+        if cfg["output"].get(k):
+            cfg["output"][k] = resolve(cfg["output"][k])
     return cfg
 
 
@@ -71,8 +89,9 @@ def validate(model, loader, device):
     cm = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     for batch in loader:
         batch = to_device(batch, device)
-        pred = model(batch).argmax(1)
-        cm += confusion(pred.cpu().numpy(), batch["segment"].cpu().numpy())
+        pred, seg = model(batch).argmax(1).cpu().numpy(), batch["segment"].cpu().numpy()
+        ok = seg >= 0
+        cm += confusion(pred[ok], seg[ok])
     return cm
 
 
@@ -85,14 +104,24 @@ def train(cfg, device):
     with open(os.path.join(out, "config.yaml"), "w") as f:
         yaml.safe_dump(cfg, f)
 
-    print("Loading training tiles"); train_s = CylinderSampler(find_pairs(d_cfg["train_dir"]), d_cfg["radius"],
-                                                               d_cfg["first_subsampling"])
-    print("Loading validation tiles"); val_s = CylinderSampler(find_pairs(d_cfg["val_dir"]), d_cfg["radius"],
-                                                               d_cfg["first_subsampling"])
-    train_ds = RandomCylinders(train_s, t_cfg["cylinders_per_epoch"], seed, augment=True)
-    val_ds = RandomCylinders(val_s, t_cfg["val_cylinders"], 12345, augment=False, fixed=True)
-    kw = dict(batch_size=t_cfg["batch_size"], collate_fn=collate_train, num_workers=t_cfg["num_workers"],
-              pin_memory=device.startswith("cuda"), persistent_workers=t_cfg["num_workers"] > 0)
+    if d_cfg["loader"] == "group_e":
+        from siamkpconv import group_e
+        print("Data: group E's loader (no augmentation; not comparable with runs on our loader)")
+        train_ds, val_ds, weights = group_e.train_val_datasets(
+            group_e.data_root(d_cfg.get("e_data_dir")), t_cfg["cylinders_per_epoch"], t_cfg["val_cylinders"],
+            d_cfg["radius"], seed)
+        collate_fn = group_e.collate
+    else:
+        print("Loading training tiles"); train_s = CylinderSampler(find_pairs(d_cfg["train_dir"]), d_cfg["radius"],
+                                                                   d_cfg["first_subsampling"])
+        print("Loading validation tiles"); val_s = CylinderSampler(find_pairs(d_cfg["val_dir"]), d_cfg["radius"],
+                                                                   d_cfg["first_subsampling"])
+        train_ds = RandomCylinders(train_s, t_cfg["cylinders_per_epoch"], seed, augment=True)
+        val_ds = RandomCylinders(val_s, t_cfg["val_cylinders"], 12345, augment=False, fixed=True)
+        weights = train_s.weight_classes
+        collate_fn = collate_train
+    kw = dict(batch_size=t_cfg["batch_size"], collate_fn=collate_fn, num_workers=t_cfg["num_workers"],
+              pin_memory=device.startswith("cuda"), persistent_workers=t_cfg["num_workers"] > 0 and d_cfg["loader"] == "ours")  # E: workers reseeded per epoch
     train_loader = torch.utils.data.DataLoader(train_ds, shuffle=False, **kw)
     val_loader = torch.utils.data.DataLoader(val_ds, shuffle=False, **kw)
 
@@ -105,7 +134,7 @@ def train(cfg, device):
     opt = torch.optim.SGD(model.parameters(), lr=t_cfg["lr"], momentum=t_cfg["momentum"],
                           weight_decay=t_cfg["weight_decay"])
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma=t_cfg["lr_gamma"])
-    weights = train_s.weight_classes.to(device) if train_s.weight_classes is not None else None
+    weights = weights.to(device) if weights is not None else None
 
     start_epoch, best, best_epoch, history = 0, -1.0, -1, []
     latest_path = os.path.join(out, "latest.pt")
@@ -121,19 +150,22 @@ def train(cfg, device):
     for epoch in range(start_epoch, t_cfg["epochs"]):
         model.train()
         train_ds.set_epoch(epoch)
+        if hasattr(train_ds, "reseed"):
+            train_ds.reseed()
         t0, n_steps, loss_sum = time.time(), 0, 0.0
         cm_train = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
         for batch in train_loader:
             batch = to_device(batch, device)
             out_lp = model(batch)
-            loss_seg = F.nll_loss(out_lp, batch["segment"], weight=weights)
+            loss_seg = F.nll_loss(out_lp, batch["segment"], weight=weights, ignore_index=-1)
             loss = loss_seg + l2_regularization(model, t_cfg["lambda_reg"])
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_value_(model.parameters(), t_cfg["grad_clip"])
             opt.step()
             n_steps += 1; loss_sum += loss_seg.item()
-            cm_train += confusion(out_lp.argmax(1).cpu().numpy(), batch["segment"].cpu().numpy())
+            seg = batch["segment"].cpu().numpy(); ok = seg >= 0
+            cm_train += confusion(out_lp.argmax(1).cpu().numpy()[ok], seg[ok])
             if n_steps % 20 == 0:
                 rate = (time.time() - t0) / n_steps
                 print(f"\r  epoch {epoch} step {n_steps}/{len(train_loader)} loss {loss_sum / n_steps:.3f} "
@@ -141,6 +173,8 @@ def train(cfg, device):
         sched.step()
         train_time = time.time() - t0
 
+        if hasattr(val_ds, "reseed"):
+            val_ds.reseed()
         cm_val = validate(model, val_loader, device)
         _, tr_miou, _, _ = summarize(cm_train, CLASS_NAMES)
         iou, val_miou, val_miou_all, _ = summarize(cm_val, CLASS_NAMES)
@@ -178,6 +212,8 @@ def main():
     ap.add_argument("--batch_size", type=int); ap.add_argument("--num_workers", type=int)
     ap.add_argument("--time_limit_hours", type=float); ap.add_argument("--out")
     ap.add_argument("--model", choices=sorted(MODELS), help="overrides `model:` in the config")
+    ap.add_argument("--loader", choices=["ours", "group_e"], help="data input (default: ours, Iris's pipeline)")
+    ap.add_argument("--e_data_dir", help="group E's tiles (Train/Val/Test of .npz); default: download")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     cfg = load_config(args.config, args)

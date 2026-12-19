@@ -38,7 +38,7 @@ root = tempfile.mkdtemp()
 for split, n, s in [("Train", 2, 0), ("Val", 1, 1), ("Test", 1, 2)]:
     make_split(os.path.join(root, split), n, s)
 
-cfg = yaml.safe_load(open(os.path.join(SRC, "configs/siamkpconv_urb3dcd.yaml")))
+cfg = yaml.safe_load(open(os.path.join(SRC, "configs/siamkpconv.yaml")))
 cfg["data"].update(train_dir=f"{root}/Train", val_dir=f"{root}/Val", test_dir=f"{root}/Test")
 cfg["training"].update(epochs=6, cylinders_per_epoch=12, val_cylinders=6, batch_size=4, num_workers=2)
 cfg["output"].update(dir=f"{root}/run", kernel_cache=f"{root}/kernels")

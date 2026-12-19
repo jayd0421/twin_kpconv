@@ -1,3 +1,4 @@
+# Colab copy (Drive paths), kept with the notebooks. For local or cluster runs use configs/siamkpconv.yaml.
 # Siamese KPConv on Urb3DCD-V2, low-density ALS (1-Lidar05). Values from Iris de Gelis's configs:
 #   conf/training/defaultUrb3D.yaml, conf/lr_scheduler/exponential.yaml,
 #   conf/data/change_detection/Urb3DSimulPair.yaml, conf/models/change_detection/siamesekpconv.yaml

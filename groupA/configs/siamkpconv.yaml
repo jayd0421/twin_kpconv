@@ -1,12 +1,14 @@
-# Same as siamkpconv_urb3dcd.yaml, with paths relative to the repository root (run from twin_kpconv/):
-#   python groupA/scripts/train.py --config groupA/configs/siamkpconv_urb3dcd_local.yaml --seed 0 --epochs 10
-# Expected layout: data/1-Lidar05/{Train,Val,Test}/<tile>/pointCloud{0,1}.ply (gitignored)
-# siamese_kpconv | encoder_fusion | encoder_fusion_diff_skips (siamkpconv/models.py); --model overrides it
-model: siamese_kpconv
+# Siamese KPConv (ISPRS 2023) on Urb3DCD-V2 low-density ALS (1-Lidar05), FULL budget (Iris de Gelis's settings:
+# conf/training/defaultUrb3D.yaml, conf/lr_scheduler/exponential.yaml, conf/data/change_detection/Urb3DSimulPair.yaml).
+# Run from anywhere; paths are relative to the repository root. Rerun the same command to resume.
+#   python groupA/scripts/train.py --config groupA/configs/siamkpconv.yaml --seed 0
+# Reduced budget: add e.g. --epochs 35 --time_limit_hours 5
+model: siamese_kpconv                # siamese_kpconv | encoder_fusion | encoder_fusion_diff_skips (siamkpconv/models.py)
 data:
   train_dir: data/1-Lidar05/Train
   val_dir: data/1-Lidar05/Val
   test_dir: data/1-Lidar05/Test
+  loader: ours                # ours (Iris's pipeline, default) | group_e (needs data-lidar; see README)
   first_subsampling: 1.0      # m, grid of the input points (dl0)
   radius: 50.0                # m, cylinder radius
 training:
@@ -25,5 +27,5 @@ training:
   early_stop: 50              # epochs without val mIoU_ch improvement
   time_limit_hours: null
 output:
-  dir: runs/siamkpconv_seed0
+  dir: runs/{model}_seed{seed}     # e.g. runs/siamese_kpconv_seed0
   kernel_cache: runs/kernels
