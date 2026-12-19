@@ -60,17 +60,20 @@ Expected per-class output for Siamese KPConv. The paper column is ISPRS 2023, Ta
 | mobile object | 92.47 | 92.54 | 91.55 | +0.92 |
 | **mIoU_ch** | **80.68** | 80.45 | 80.12 | +0.56 |
 
-For Encoder Fusion only the paper's mIoU_ch (85.19) is in `results/published_iris.csv` so far. Its per-class paper column prints `-` until the TGRS per-class values are added there. Ours, at full resolution:
+Expected per-class output for Encoder Fusion SiamKPConv. The paper column is TGRS 2024, Table III, the mean of 3 runs:
 
-| Class | IoU |
-|---|---|
-| unchanged | 97.50 |
-| new building | 96.83 |
-| demolition | 82.33 |
-| new vegetation | 96.95 |
-| vegetation growth | 69.41 |
-| missing vegetation | 74.76 |
-| mobile object | 94.81 |
+| | ours, full resolution | ours, 1 m | paper | Δ |
+|---|---|---|---|---|
+| unchanged | 97.50 | 97.50 | 97.47 | +0.03 |
+| new building | 96.83 | 96.75 | 96.68 | +0.15 |
+| demolition | 82.33 | 82.11 | 82.29 | +0.04 |
+| new vegetation | 96.95 | 96.97 | 96.52 | +0.43 |
+| vegetation growth | 69.41 | 69.62 | 67.76 | +1.65 |
+| missing vegetation | 74.76 | 74.29 | 73.50 | +1.26 |
+| mobile object | 94.81 | 94.86 | 94.37 | +0.44 |
+| **mIoU_ch** | **85.85** | 85.77 | 85.19 | +0.66 |
+
+The paper's standard deviations over its 3 runs are in `results/published_iris.csv`. For vegetation growth it is 1.51, so our +1.65 is only slightly more than one standard deviation.
 
 ## 4. Retrain from scratch (full budget)
 One config per model. Each config holds Iris's settings: SGD with lr 0.01, 6000 cylinders per epoch, up to 550 epochs, and early stopping after 50 epochs without validation improvement.
