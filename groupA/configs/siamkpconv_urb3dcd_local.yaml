@@ -1,6 +1,8 @@
 # Same as siamkpconv_urb3dcd.yaml, with paths relative to the repository root (run from twin_kpconv/):
 #   python groupA/scripts/train.py --config groupA/configs/siamkpconv_urb3dcd_local.yaml --seed 0 --epochs 10
 # Expected layout: data/1-Lidar05/{Train,Val,Test}/<tile>/pointCloud{0,1}.ply (gitignored)
+# siamese_kpconv | encoder_fusion | encoder_fusion_diff_skips (siamkpconv/models.py); --model overrides it
+model: siamese_kpconv
 data:
   train_dir: data/1-Lidar05/Train
   val_dir: data/1-Lidar05/Val

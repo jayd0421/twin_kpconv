@@ -65,4 +65,14 @@ r3 = subprocess.run([sys.executable, os.path.join(SRC, "scripts", "evaluate.py")
 print(r3.stdout[-600:]); assert r3.returncode == 0, r3.stderr[-3000:]
 m = json.load(open(f"{root}/run/test/metrics.json"))
 print("test IoU new building:", round(m["full_resolution"]["iou"]["new building"], 1))
+
+# 4) Encoder Fusion: one epoch with --model, then evaluate.py recognises it from the checkpoint
+r4 = run("--model", "encoder_fusion", "--epochs", "1", "--out", f"{root}/run_ef")
+assert r4.returncode == 0, r4.stderr[-3000:]
+assert "SiamEncFusionSkipKPConv" in r4.stdout
+r5 = subprocess.run([sys.executable, os.path.join(SRC, "scripts", "evaluate.py"), "--checkpoint", f"{root}/run_ef/best_miou_ch.pt",
+                     "--test_dir", f"{root}/Test", "--out", f"{root}/run_ef/test", "--batch_size", "4"],
+                    env=env, capture_output=True, text=True, cwd=root)
+assert r5.returncode == 0, r5.stderr[-3000:]
+print([l for l in r5.stdout.splitlines() if l.startswith("Model:")][0])
 print("TRAINING TESTS PASSED")

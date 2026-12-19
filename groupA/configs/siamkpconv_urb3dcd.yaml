@@ -1,6 +1,8 @@
 # Siamese KPConv on Urb3DCD-V2, low-density ALS (1-Lidar05). Values from Iris de Gelis's configs:
 #   conf/training/defaultUrb3D.yaml, conf/lr_scheduler/exponential.yaml,
 #   conf/data/change_detection/Urb3DSimulPair.yaml, conf/models/change_detection/siamesekpconv.yaml
+# siamese_kpconv | encoder_fusion | encoder_fusion_diff_skips (siamkpconv/models.py); --model overrides it
+model: siamese_kpconv
 data:
   train_dir: /content/drive/MyDrive/GroupA/IEEE_Dataset_V2_Lid05_MS/1-Lidar05/Train
   val_dir: /content/drive/MyDrive/GroupA/IEEE_Dataset_V2_Lid05_MS/1-Lidar05/Val

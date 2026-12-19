@@ -1,4 +1,5 @@
-"""Train Siamese KPConv from scratch on Urb3DCD-V2 (command line, config file, budget as parameters).
+"""Train Siamese KPConv (or Encoder Fusion SiamKPConv, --model encoder_fusion) from scratch on Urb3DCD-V2
+(command line, config file, budget as parameters).
 
     python scripts/train.py --config configs/siamkpconv_urb3dcd.yaml --seed 0 --epochs 20 --out runs/seed0
 
@@ -22,7 +23,8 @@ import torch.nn.functional as F
 import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # works without pip install
-from siamkpconv import SiameseKPConv, URB3DCD_CLASSES
+from siamkpconv import URB3DCD_CLASSES
+from siamkpconv.models import build_model, MODELS
 from siamkpconv.kernel_points import init_kernel_points
 from siamkpconv.urb3dcd import find_pairs, confusion, summarize, NUM_CLASSES
 from siamkpconv.urb3dcd_train import CylinderSampler, RandomCylinders, collate_train
@@ -41,6 +43,8 @@ def load_config(path, overrides):
             t[k] = v
     if overrides.out:
         cfg["output"]["dir"] = overrides.out
+    if getattr(overrides, "model", None):
+        cfg["model"] = overrides.model
     return cfg
 
 
@@ -92,7 +96,9 @@ def train(cfg, device):
     train_loader = torch.utils.data.DataLoader(train_ds, shuffle=False, **kw)
     val_loader = torch.utils.data.DataLoader(val_ds, shuffle=False, **kw)
 
-    model = SiameseKPConv(num_classes=NUM_CLASSES, first_subsampling=d_cfg["first_subsampling"])
+    model_name = cfg.get("model", "siamese_kpconv")
+    model = build_model(model_name, NUM_CLASSES, d_cfg["first_subsampling"])
+    print(f"Model: {model_name} ({type(model).__name__})")
     n_k = init_kernel_points(model, cache_dir=o_cfg.get("kernel_cache", "kernels"), seed=seed)
     print(f"Initialised kernel points of {n_k} KPConv layers (seed {seed})")
     model.to(device)
@@ -171,6 +177,7 @@ def main():
     ap.add_argument("--cylinders_per_epoch", type=int); ap.add_argument("--val_cylinders", type=int)
     ap.add_argument("--batch_size", type=int); ap.add_argument("--num_workers", type=int)
     ap.add_argument("--time_limit_hours", type=float); ap.add_argument("--out")
+    ap.add_argument("--model", choices=sorted(MODELS), help="overrides `model:` in the config")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     cfg = load_config(args.config, args)

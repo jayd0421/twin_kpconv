@@ -65,6 +65,29 @@ The retrained models are 2.5 points below Iris's weights. The largest per-class 
 
 Per-class values are in `results/ours_urb3dcd_v2_test.csv`.
 
+## Encoder Fusion SiamKPConv (TGRS 2024)
+`siamkpconv/encoder_fusion.py` ports the model from Iris's repository github.com/IdeGelis/torch-points3d-SiamKPConvVariants. It has two encoders with no shared weights. The date-2 encoder receives the nearest-point difference `[x2, x2 - x1[nn]]` after every layer.
+
+The repository has two variants:
+
+| Variant | Skip connections | Trainable parameters (4 classes) | `--model` |
+|---|---|---|---|
+| `SiamEncFusionSkipKPConv` | `[x2, diff]` | 39,841,152, the value in TGRS 2024 Table V | `encoder_fusion` |
+| `SiamEncFusionKPConv` | `diff` only | 39,144,832 | `encoder_fusion_diff_skips` |
+
+`load_model`, `evaluate.py` and `predict.py` recognise the architecture from the checkpoint's tensors, so the same commands work for every model. `tests/test_encoder_fusion.py <clone of SiamKPConvVariants>` checks both variants against a model built from Iris's own modules: strict load of 471 tensors, max output difference 5e-7.
+
+**Reproduced with Iris's original weights** (`weights/SiamEncFusionSkipKPConv.pt`, recognised as the Skip variant, strict load):
+```
+python groupA/scripts/evaluate.py --checkpoint weights/SiamEncFusionSkipKPConv.pt --test_dir data/1-Lidar05/Test --out results/ef_iris_weights
+```
+**85.85 % mIoU_ch** at full resolution (87.51 % over all 7 classes), 85.77 % on the 1 m points; published 85.19 % (TGRS 2024). About 4 min on the RTX 5070. Per-class values are in `results/ours_urb3dcd_v2_test.csv`.
+
+Training from scratch uses the same pipeline and runs at 0.62 s/step on the RTX 5070 (0.43 for Siamese KPConv); it was only smoke-tested, not run in full:
+```
+python groupA/scripts/train.py --config groupA/configs/siamkpconv_urb3dcd_local.yaml --model encoder_fusion --seed 0 --epochs 35 --time_limit_hours 5 --out runs/ef_seed0
+```
+
 ## For group E: transfer to other datasets
 Our hand-off loads Iris's original weights and predicts the 7 Urb3DCD classes on any pair of point clouds.
 
@@ -103,7 +126,9 @@ with torch.no_grad():
 | `siamkpconv/spatial_ops.py` | grid subsampling, radius search, nearest neighbour, per sample (plain PyTorch) |
 | `siamkpconv/kpconv.py` | KPConv operator, SimpleBlock, ResnetBBlock, KPDualBlock (parameter names = torch-points3d) |
 | `siamkpconv/siamese_kpconv.py` | the Siamese KPConv model (ISPRS 2023 Fig. 2) and its configuration |
-| `siamkpconv/checkpoint.py` | `load_model`: Iris's torch-points3d checkpoints, ours, or a plain state_dict |
+| `siamkpconv/encoder_fusion.py` | Encoder Fusion SiamKPConv (TGRS 2024), both variants of Iris's repository |
+| `siamkpconv/models.py` | model registry; recognises the architecture from a checkpoint's tensors |
+| `siamkpconv/checkpoint.py` | `load_model`: Iris's torch-points3d checkpoints, ours, or a plain state_dict; either model |
 | `siamkpconv/urb3dcd.py` | PLY reading, 1 m subsampling, test cylinders, voting, full resolution, metrics |
 | `siamkpconv/urb3dcd_train.py` | class-balanced random training cylinders and augmentation |
 | `siamkpconv/kernel_points.py` | kernel point dispositions for training from scratch |
@@ -114,12 +139,13 @@ with torch.no_grad():
 | `configs/` | training configs: Colab Drive paths, and local paths relative to the repository root |
 | `results/published_iris.csv` | Iris's published scores, with paper and table (to verify against the PDFs) |
 | `results/ours_urb3dcd_v2_test.csv`, `results/comparison_urb3dcd_v2.csv` | our runs, and ours vs paper per class |
-| `tests/` | synthetic pipeline, training, prediction and group E loader tests; operator and layer tests against Iris's code |
+| `tests/` | synthetic pipeline, training, prediction and group E loader tests; operator, layer and Encoder Fusion tests against Iris's code |
 | `notebooks/` | the Colab notebooks this code comes from (inference with the original weights; training) |
 
 Tests, from `groupA/`: `python tests/test_pipeline.py`, `python tests/test_predict.py`, `python tests/test_training.py`. Optional ones:
 - `python tests/test_group_e_loader.py` needs `pip install git+https://github.com/modiius/data-lidar.git`.
 - `python tests/test_against_iris.py <clone of torch-points3d-SiameseKPConv>`
+- `python tests/test_encoder_fusion.py <clone of torch-points3d-SiamKPConvVariants>` (the parameter count check runs without it)
 
 ## Credits and licence
 MIT. `tests/reference_kpconv_ops.py` is copied from IdeGelis/torch-points3d-SiameseKPConv and keeps its BSD notice; it is used in tests only. `tests/reference_layer_test.py` copies Iris's `blocks.py`, `kernels.py` and `convolution_ops.py` at test time from a local clone. The other files were written from the papers, using Iris's code as the specification; each file's docstring names the original file it corresponds to.
